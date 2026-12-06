@@ -1,0 +1,36 @@
+// CVE-2026-139934 (Azure API Management Classic, KEV 2026-12-04) hunt for Microsoft Sentinel / Log Analytics.
+// Same logic as detect_apim.py. Edit the two allowlists before running.
+let AdminCallers = dynamic(["platform-admin@contoso.example", "11111111-2222-3333-4444-555555555555"]);
+let AdminNets = dynamic(["10.0.0.0/8", "198.51.100.0/24"]);
+let Lookback = 14d;
+let ApimOps = AzureActivity
+    | where TimeGenerated > ago(Lookback)
+    | where OperationNameValue startswith "MICROSOFT.APIMANAGEMENT/"
+    | where ActivityStatusValue in~ ("Succeeded", "Success")
+    | extend Trusted = Caller in~ (AdminCallers) and ipv4_is_in_any_range(CallerIpAddress, AdminNets)
+    | where not(Trusted);
+// APIM-01: secrets listed by an untrusted caller (T1555.006)
+let SecretReads = ApimOps
+    | where OperationNameValue has_any ("/LISTSECRETS/ACTION", "/LISTVALUE/ACTION", "/LISTKEYS/ACTION", "/GENERATETOKEN/ACTION")
+    | project ReadTime = TimeGenerated, Service = tolower(_ResourceId), OperationNameValue, Caller, CallerIpAddress;
+// APIM-02: admin objects written by an untrusted caller (T1098)
+let AdminWrites = ApimOps
+    | where OperationNameValue has_any ("/USERS/WRITE", "/SUBSCRIPTIONS/WRITE", "/BACKENDS/WRITE", "/POLICIES/WRITE",
+                                        "/NAMEDVALUES/WRITE", "/IDENTITYPROVIDERS/WRITE", "/APIS/WRITE")
+    | project TimeGenerated, Service = tolower(_ResourceId), OperationNameValue, Caller, CallerIpAddress;
+// APIM-03: subscription key used from an IP never seen before the first secret read (T1078.004)
+let FirstRead = SecretReads | summarize FirstRead = min(ReadTime) by Service;
+let Gw = ApiManagementGatewayLogs
+    | where TimeGenerated > ago(Lookback)
+    | extend Service = tolower(_ResourceId)
+    | join kind=inner FirstRead on Service;
+let Baseline = Gw | where TimeGenerated < FirstRead | distinct Service, ApimSubscriptionId, CallerIpAddress;
+let KeyReplay = Gw
+    | where TimeGenerated between (FirstRead .. FirstRead + 24h)
+    | join kind=leftanti Baseline on Service, ApimSubscriptionId, CallerIpAddress
+    | summarize FirstSeen = min(TimeGenerated), Calls = count(), Urls = make_set(Url, 10) by Service, ApimSubscriptionId, CallerIpAddress;
+union
+    (SecretReads | extend Rule = "apim_untrusted_secret_read", TimeGenerated = ReadTime),
+    (AdminWrites | extend Rule = "apim_untrusted_admin_write"),
+    (KeyReplay | extend Rule = "apim_key_used_from_new_ip", TimeGenerated = FirstSeen)
+| order by Service asc, TimeGenerated asc

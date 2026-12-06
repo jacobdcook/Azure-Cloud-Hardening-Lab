@@ -75,6 +75,24 @@ Shows least-privilege rules plus deny-all inbound.
 Confirms the subnet is protected by the NSG.
 ![Subnet association](https://raw.githubusercontent.com/jacobdcook/Azure-Cloud-Hardening-Lab/main/screenshots/03-subnet-security-association.png)
 
+## Detection: Azure API Management admin-plane abuse (CVE-2026-139934)
+
+CISA added CVE-2026-139934 to KEV on 2026-12-04: an incorrect-authorization bug that lets an unauthenticated caller run administrative and secrets-management operations on APIM Classic instances (CVSS 9.8). Patching does not undo stolen secrets, so `detections/apim/` hunts for what an attacker does with that access.
+
+| Rule | Signal | ATT&CK |
+|------|--------|--------|
+| `apim_untrusted_secret_read` | `listSecrets` / `listValue` / `listKeys` / `generateToken` succeeded for a caller not on the admin allowlist, or from outside admin networks, or with a blank caller | T1555.006 |
+| `apim_untrusted_admin_write` | users, subscriptions, backends, named values or policies written by an untrusted caller | T1098 |
+| `apim_key_used_from_new_ip` | gateway call with a subscription key from an IP not seen for that key before the first untrusted secret read (24h window) | T1078.004 |
+| `apim_admin_plane_takeover_chain` | secret read followed by a rogue write or key replay on the same service within 24h | critical |
+
+Synthetic data only (`detections/apim/fixtures/apim_events.json`: attack on `apim-prod-classic`, plus admin, CI, failed-call and non-APIM noise). `apim_hunt.kql` is the same logic for Sentinel over `AzureActivity` and `ApiManagementGatewayLogs`.
+
+```bash
+python3 -m pytest -q tests
+python3 detections/apim/detect_apim.py
+```
+
 ## Lessons Learned
 - Azure capacity constraints can block specific VM sizes by region.
 - Network hardening can be validated independently of VM creation.

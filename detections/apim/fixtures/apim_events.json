@@ -1,0 +1,162 @@
+[
+ {
+  "table": "ApiManagementGatewayLogs",
+  "ts": "2026-12-04T08:00:00Z",
+  "service": "apim-prod-classic",
+  "subscription_id": "sub-partner-01",
+  "caller_ip": "192.0.2.10",
+  "url": "/orders/v1/list",
+  "status": 200,
+  "label": "benign"
+ },
+ {
+  "table": "ApiManagementGatewayLogs",
+  "ts": "2026-12-04T08:05:00Z",
+  "service": "apim-prod-classic",
+  "subscription_id": "sub-mobile-02",
+  "caller_ip": "192.0.2.44",
+  "url": "/catalog/v2/items",
+  "status": 200,
+  "label": "benign"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T09:00:00Z",
+  "service": "apim-prod-classic",
+  "operation": "Microsoft.ApiManagement/service/subscriptions/listSecrets/action",
+  "caller": "",
+  "caller_ip": "203.0.113.66",
+  "status": "Succeeded",
+  "label": "attack"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T09:01:00Z",
+  "service": "apim-prod-classic",
+  "operation": "Microsoft.ApiManagement/service/namedValues/listValue/action",
+  "caller": "",
+  "caller_ip": "203.0.113.66",
+  "status": "Succeeded",
+  "label": "attack"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T09:02:00Z",
+  "service": "apim-prod-classic",
+  "operation": "Microsoft.ApiManagement/service/tenant/listSecrets/action",
+  "caller": "",
+  "caller_ip": "203.0.113.66",
+  "status": "Succeeded",
+  "label": "attack"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T09:05:00Z",
+  "service": "apim-prod-classic",
+  "operation": "Microsoft.ApiManagement/service/users/write",
+  "caller": "",
+  "caller_ip": "203.0.113.66",
+  "status": "Succeeded",
+  "label": "attack"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T09:07:00Z",
+  "service": "apim-prod-classic",
+  "operation": "Microsoft.ApiManagement/service/apis/policies/write",
+  "caller": "",
+  "caller_ip": "203.0.113.66",
+  "status": "Succeeded",
+  "label": "attack"
+ },
+ {
+  "table": "ApiManagementGatewayLogs",
+  "ts": "2026-12-04T10:30:00Z",
+  "service": "apim-prod-classic",
+  "subscription_id": "sub-partner-01",
+  "caller_ip": "203.0.113.77",
+  "url": "/orders/v1/export?all=true",
+  "status": 200,
+  "label": "attack"
+ },
+ {
+  "table": "ApiManagementGatewayLogs",
+  "ts": "2026-12-04T10:31:00Z",
+  "service": "apim-prod-classic",
+  "subscription_id": "sub-partner-01",
+  "caller_ip": "203.0.113.77",
+  "url": "/orders/v1/export?page=2",
+  "status": 200,
+  "label": "attack"
+ },
+ {
+  "table": "ApiManagementGatewayLogs",
+  "ts": "2026-12-04T11:00:00Z",
+  "service": "apim-prod-classic",
+  "subscription_id": "sub-partner-01",
+  "caller_ip": "192.0.2.10",
+  "url": "/orders/v1/list",
+  "status": 200,
+  "label": "benign"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T13:00:00Z",
+  "service": "apim-dev",
+  "operation": "Microsoft.ApiManagement/service/subscriptions/listSecrets/action",
+  "caller": "platform-admin@contoso.example",
+  "caller_ip": "198.51.100.20",
+  "status": "Succeeded",
+  "label": "benign"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T13:10:00Z",
+  "service": "apim-dev",
+  "operation": "Microsoft.ApiManagement/service/subscriptions/write",
+  "caller": "11111111-2222-3333-4444-555555555555",
+  "caller_ip": "10.20.0.4",
+  "status": "Succeeded",
+  "label": "benign"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T13:15:00Z",
+  "service": "apim-dev",
+  "operation": "Microsoft.ApiManagement/service/backends/write",
+  "caller": "11111111-2222-3333-4444-555555555555",
+  "caller_ip": "10.20.0.4",
+  "status": "Succeeded",
+  "label": "benign"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T13:20:00Z",
+  "service": "apim-dev",
+  "operation": "Microsoft.ApiManagement/service/subscriptions/listSecrets/action",
+  "caller": "",
+  "caller_ip": "203.0.113.90",
+  "status": "Failed",
+  "label": "benign"
+ },
+ {
+  "table": "AzureActivity",
+  "ts": "2026-12-04T13:30:00Z",
+  "service": "apim-dev",
+  "operation": "Microsoft.Storage/storageAccounts/listKeys/action",
+  "caller": "ops-bot@contoso.example",
+  "caller_ip": "203.0.113.12",
+  "status": "Succeeded",
+  "label": "benign"
+ },
+ {
+  "table": "ApiManagementGatewayLogs",
+  "ts": "2026-12-04T14:00:00Z",
+  "service": "apim-dev",
+  "subscription_id": "sub-test-09",
+  "caller_ip": "192.0.2.200",
+  "url": "/health",
+  "status": 200,
+  "label": "benign"
+ }
+]
