@@ -93,6 +93,24 @@ python3 -m pytest -q tests
 python3 detections/apim/detect_apim.py
 ```
 
+## Detection: rogue Entra devices from device-code phishing
+
+On 2026-12-03 Huntress reported [468 rogue device registrations across 305 organizations](https://www.huntress.com/blog/device-code-phishing-m365-registrations) during November. Victims approved a device code on the real Microsoft page, and the attacker used the token to register a fake Windows device. The Primary Refresh Token issued to that device can survive a password reset, so `detections/entra_device/` follows the device, not just the sign-in.
+
+| Rule | Signal | ATT&CK |
+|------|--------|--------|
+| `entra_device_code_registration` (high) | device added within 60 minutes of the same user getting a device-code token for Device Registration Service | T1098.005 |
+| `entra_toolkit_device_fingerprint` (medium) | `MH-` plus 16 hex device name, or a toolkit default Windows build with no hardware IDs | T1098.005 |
+| `entra_rogue_device_signin` (high, critical after a password reset) | a flagged device signs in successfully | T1078.004 |
+
+Containment: delete the rogue device, revoke sessions, and reset the password. A reset alone is not enough.
+
+Limits: organizations that really do register devices with a device code will trigger the first rule. An attacker who registers more than 60 minutes after the sign-in and changes the device name and build avoids both device rules. All events are synthetic. `rogue_device_hunt.kql` is the Sentinel version; it has not been run against a live tenant.
+
+```bash
+python3 detections/entra_device/detect_rogue_device.py
+```
+
 ## Lessons Learned
 - Azure capacity constraints can block specific VM sizes by region.
 - Network hardening can be validated independently of VM creation.

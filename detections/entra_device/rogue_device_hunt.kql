@@ -1,0 +1,78 @@
+// Rogue Entra device hunt for Microsoft Sentinel / Log Analytics. Same logic as detect_rogue_device.py.
+// Needs SigninLogs, AADNonInteractiveUserSignInLogs and AuditLogs.
+// Not yet run against a live tenant: check the DeviceId, DeviceOSVersion and DevicePhysicalIds property
+// names against one of your own "Add device" events first.
+let Lookback = 30d;
+let Window = 60m;
+let Signins = union
+    (SigninLogs | where TimeGenerated > ago(Lookback)
+        | project TimeGenerated, UserPrincipalName, IPAddress, UserAgent, ResourceDisplayName, AuthenticationProtocol,
+                  OriginalTransferMethod, ResultType, DeviceId = tostring(DeviceDetail.deviceId)),
+    (AADNonInteractiveUserSignInLogs | where TimeGenerated > ago(Lookback)
+        | project TimeGenerated, UserPrincipalName, IPAddress, UserAgent, ResourceDisplayName, AuthenticationProtocol,
+                  OriginalTransferMethod, ResultType, DeviceId = tostring(parse_json(DeviceDetail).deviceId))
+    | where ResultType == "0"
+    | extend User = tolower(UserPrincipalName);
+// The owner is in a separate event that shares the CorrelationId.
+let Owners = AuditLogs
+    | where TimeGenerated > ago(Lookback) and OperationName == "Add registered owner to device" and Result =~ "success"
+    | mv-expand Target = TargetResources
+    | extend User = tolower(tostring(Target.userPrincipalName))
+    | where isnotempty(User)
+    | distinct CorrelationId, User;
+let Devices = AuditLogs
+    | where TimeGenerated > ago(Lookback) and OperationName == "Add device" and Result =~ "success"
+    | extend Target = TargetResources[0]
+    | mv-apply P = Target.modifiedProperties on (
+        summarize Props = make_bag(bag_pack(tostring(P.displayName), tostring(P.newValue))))
+    | mv-apply A = AdditionalDetails on (
+        summarize Details = make_bag(bag_pack(tostring(A.key), tostring(A.value))))
+    | extend DeviceName = tostring(Target.displayName),
+             DeviceId = coalesce(tostring(Details.DeviceId), extract(@"([0-9a-fA-F-]{36})", 1, tostring(Props.DeviceId))),
+             OsVersion = extract(@"(10\.0\.[0-9.]+)", 1, tostring(Props.DeviceOSVersion)),
+             HasHardwareId = tostring(Props.DevicePhysicalIds) has "HWID"
+    | join kind=inner Owners on CorrelationId
+    | project Added = TimeGenerated, User, DeviceId, DeviceName, OsVersion, HasHardwareId;
+// DEV-01: device added within 60 min of a device-code token for Device Registration Service (T1098.005)
+let CodeRegistration = Signins
+    | where ResourceDisplayName == "Device Registration Service"
+    | where AuthenticationProtocol == "deviceCode" or OriginalTransferMethod == "deviceCodeFlow"
+    | project SigninTime = TimeGenerated, User, IPAddress
+    | join kind=inner Devices on User
+    | where Added between (SigninTime .. (SigninTime + Window))
+    | summarize IPs = make_set(IPAddress, 10) by Added, User, DeviceId, DeviceName, OsVersion
+    | extend Rule = "entra_device_code_registration", Severity = "high";
+// DEV-02: campaign device name, or toolkit default build with no hardware IDs (T1098.005)
+let Fingerprint = Devices
+    | where DeviceName matches regex @"^MH-[0-9A-F]{16}$"
+        or (OsVersion matches regex @"^10\.0\.(19041\.928|19045\.2006|19045\.0|26100(\.\d+)?)$" and not(HasHardwareId))
+    | extend Rule = "entra_toolkit_device_fingerprint", Severity = "medium";
+// DEV-03: flagged device signs in; critical when the owner's password was already reset (T1078.004)
+let Flagged = union CodeRegistration, Fingerprint
+    | where isnotempty(DeviceId)
+    | summarize Added = min(Added) by User, DeviceId, DeviceName;
+let Resets = AuditLogs
+    | where TimeGenerated > ago(Lookback) and Result =~ "success"
+    | where OperationName in ("Reset user password", "Change user password", "Reset password (by admin)",
+                              "Reset password (self-service)", "Change password (self-service)")
+    | mv-expand Target = TargetResources
+    | project ResetTime = TimeGenerated, User = tolower(tostring(Target.userPrincipalName))
+    | join kind=inner Flagged on User
+    | where ResetTime > Added
+    | summarize FirstReset = min(ResetTime) by DeviceId;
+let DeviceUse = Signins
+    | where isnotempty(DeviceId)
+    | project TimeGenerated, DeviceId, IPAddress, ResourceDisplayName
+    | join kind=inner Flagged on DeviceId
+    | where TimeGenerated >= Added
+    | join kind=leftouter Resets on DeviceId
+    | extend Severity = iff(isnotnull(FirstReset) and TimeGenerated > FirstReset, "critical", "high")
+    | summarize FirstSeen = min(TimeGenerated), IPs = make_set(IPAddress, 10), Resources = make_set(ResourceDisplayName, 10)
+        by User, DeviceId, DeviceName, Severity
+    | extend Rule = "entra_rogue_device_signin";
+union
+    (CodeRegistration | extend TimeGenerated = Added),
+    (Fingerprint | extend TimeGenerated = Added),
+    (DeviceUse | extend TimeGenerated = FirstSeen)
+| project TimeGenerated, Rule, Severity, User, DeviceName, DeviceId, OsVersion, IPs, Resources
+| order by User asc, TimeGenerated asc
